@@ -9,6 +9,7 @@ const corsMiddleware = require("./config/cors");
 const swaggerSpec = require("./config/swagger");
 const notFound = require("./middleware/not-found.middleware");
 const errorHandler = require("./middleware/error.middleware");
+const transfers = require("./routes/transfer.routes");
 
 const app = express();
 
@@ -27,6 +28,8 @@ app.get("/api/health", (req, res) => {
     environment: process.env.NODE_ENV,
   });
 });
+
+app.use("/api/transfers", transfers);
 
 app.use(notFound);
 app.use(errorHandler);
