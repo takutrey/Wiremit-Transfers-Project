@@ -4,9 +4,7 @@ const express = require("express");
 const http = require("http");
 
 const db = require("./models");
-const swaggerUi = require("swagger-ui-express");
 const corsMiddleware = require("./config/cors");
-const swaggerSpec = require("./config/swagger");
 const notFound = require("./middleware/not-found.middleware");
 const errorHandler = require("./middleware/error.middleware");
 const transfers = require("./routes/transfer.routes");
@@ -17,7 +15,6 @@ const app = express();
 
 app.use(corsMiddleware);
 app.use(express.json());
-app.use("/api-docs", swaggerUi.serve, swaggerUi.setup(swaggerSpec));
 
 // ── Health check ─────────────────────────────────────────────────
 
@@ -47,10 +44,6 @@ const startServer = async () => {
     app.listen(port, () => {
       console.log(`Wiremit Transfers API running on port ${port}`);
       console.log(`Environment: ${process.env.NODE_ENV}`);
-
-      if (process.env.NODE_ENV !== "production") {
-        console.log(`API documentation: http://localhost:${port}/api-docs`);
-      }
     });
   } catch (error) {
     console.error("Failed to start Wiremit Transfers:", error);
