@@ -1,3 +1,5 @@
+const { randomUUID } = require("crypto");
+const { UniqueConstraintError } = require("sequelize");
 const db = require("../models");
 const ApiError = require("../utils/api-error");
 const { calculateFee } = require("../utils/fee-calculator");
@@ -16,15 +18,11 @@ const normalizeTransfer = (transfer) => {
 };
 
 const createTransfer = async (req, res, next) => {
+  const idempotencyKey =
+    req.get("Idempotency-Key")?.trim() || randomUUID();
   const transaction = await db.sequelize.transaction();
 
   try {
-    const key = req.get("Idempotency-Key");
-    if (!key || !key.trim()) {
-      await transaction.rollback();
-      return next(new ApiError(400, "Idempotency-Key header is required"));
-    }
-
     const { customerId, recipientId, amount } = req.body;
     const customer = await Customer.findByPk(customerId, {
       transaction,
@@ -51,7 +49,6 @@ const createTransfer = async (req, res, next) => {
       );
     }
 
-    const idempotencyKey = key.trim();
     const existing = await Transfer.findOne({
       where: { customerId, idempotencyKey },
       transaction,
@@ -111,7 +108,7 @@ const createTransfer = async (req, res, next) => {
         const existing = await Transfer.findOne({
           where: {
             customerId: req.body.customerId,
-            idempotencyKey: req.get("Idempotency-Key")?.trim(),
+            idempotencyKey,
           },
         });
 

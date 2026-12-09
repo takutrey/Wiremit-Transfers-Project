@@ -62,6 +62,19 @@ test("creates a transfer", async () => {
   expect(response.body.data.fee).toBe(3);
 });
 
+test("generates an idempotency key when none is provided", async () => {
+  const response = await request(app).post("/transfers").send({
+    customerId: customerOne.id,
+    recipientId: recipientOne.id,
+    amount: 100,
+  });
+
+  expect(response.status).toBe(201);
+  expect(response.body.data.idempotencyKey).toMatch(
+    /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i,
+  );
+});
+
 test("rejects amounts below USD 10", async () => {
   expect((await createRequest({ key: "low-key", amount: 9 })).status).toBe(400);
 });
