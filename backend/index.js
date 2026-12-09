@@ -26,7 +26,7 @@ app.get("/api/health", (req, res) => {
   });
 });
 
-app.use("/api/transfers", transfers);
+app.use(transfers);
 
 app.use(notFound);
 app.use(errorHandler);

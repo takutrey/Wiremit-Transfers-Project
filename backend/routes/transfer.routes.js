@@ -14,11 +14,11 @@ const ApiError = require("../utils/api-error");
 
 const router = express.Router();
 
-router.post("/create-transfer", validate(createTransferSchema), createTransfer);
-router.get("/get-transfer/:id", getTransfer);
-router.patch("/cancel-tranfer/:id/cancel", cancelTransfer);
+router.post("/transfers", validate(createTransferSchema), createTransfer);
+router.get("/transfers/:id", getTransfer);
+router.patch("/transfers/:id/cancel", cancelTransfer);
 router.get(
-  "/all-customer-tranfers/:id",
+  "/customers/:id/transfers",
   (req, res, next) => {
     if (req.query.status !== undefined) {
       const result = statusSchema.safeParse(req.query.status);
