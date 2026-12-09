@@ -1,7 +1,6 @@
 require("dotenv").config();
 
 const express = require("express");
-const http = require("http");
 
 const db = require("./models");
 const corsMiddleware = require("./config/cors");
@@ -18,7 +17,7 @@ app.use(express.json());
 
 // ── Health check ─────────────────────────────────────────────────
 
-app.get("/health", async (req, res) => {
+app.get("/health", async (req, res, next) => {
   try {
     await db.sequelize.authenticate();
     return res.status(200).json({ status: "ok" });
@@ -40,7 +39,7 @@ const startServer = async () => {
 
     console.log("Database connection successful");
 
-    const port = process.env.APP_PORT;
+    const port = process.env.APP_PORT || 5000;
 
     app.listen(port, () => {
       console.log(`Wiremit Transfers API running on port ${port}`);

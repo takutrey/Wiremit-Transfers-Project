@@ -1,76 +1,39 @@
-# Wiremit Transfers Backend
+# Wiremit Transfers
 
-A Node.js, Express, PostgreSQL and Sequelize API for creating and managing international-style customer transfers.
+## Focus
 
-## Stack
+I focused primarily on backend engineering: a validated transfer API, PostgreSQL constraints, idempotent request handling, and integration tests. I chose this because reliable money movement depends on correctness under invalid, repeated, and concurrent requests. The web client provides a basic interface for using the API.
 
-Node.js, Express, PostgreSQL, Sequelize, Zod, Jest, Supertest, Swagger, CORS and Docker Compose.
+## Start the API and database
 
-## Setup
-
-Requirements: Node.js 20+, npm and PostgreSQL 14+.
+Requirements: Docker Compose. From the repository root:
 
 ```powershell
-npm install
+Set-Location backend
 Copy-Item .env.example .env
 ```
 
-Create the development and test databases, then apply the schema:
-
-```sql
-CREATE DATABASE wiremit_transfers;
-CREATE DATABASE wiremit_transfers_test;
-```
-
-```powershell
-psql -d wiremit_transfers -f database/schema.sql
-psql -d wiremit_transfers -f database/seed.sql
-npm start
-```
-
-Set `DB_PASSWORD` and `CORS_ORIGINS` in `.env`. `.env` is never committed.
-
-## API
-
-- `GET /health` - verifies PostgreSQL connectivity.
-- `POST /transfers` - creates PENDING transfer; requires `Idempotency-Key`.
-- `GET /transfers/:id` - retrieves a transfer.
-- `PATCH /transfers/:id/cancel` - atomically cancels a PENDING transfer.
-- `GET /customers/:id/transfers?status=PENDING` - lists newest transfers, optionally filtered.
-
-## Fee calculation
-
-Amounts are converted to integer cents. The 3% fee is rounded to the nearest cent using `Math.round`; the USD 2 minimum is then applied. The minimum and maximum amounts are USD 10 and USD 1,000.
-
-## Idempotency
-
-The `Idempotency-Key` header is required. Valid retries for the same customer, key and payload return the original transfer. Reusing a key with different customer, recipient or amount details returns 409 Conflict. Invalid requests do not reserve a key. The database unique index on `(customer_id, idempotency_key)` provides the final concurrency safeguard.
-
-## Concurrency
-
-Creation uses a short explicit transaction and customer/recipient validation. Database uniqueness handles simultaneous inserts. Cancellation uses a conditional `UPDATE ... WHERE id = ? AND status = 'PENDING'`; only one concurrent request can affect a row. Errors always trigger transaction rollback.
-
-## CORS
-
-`CORS_ORIGINS` accepts a comma-separated origin list. Originless curl/server requests are allowed. Browser origins outside the list are rejected.
-
-## Tests
-
-```powershell
-npm test
-npm run test:coverage
-```
-
-Tests use `wiremit_transfers_test`, never the development or production database.
-
-## Docker
+Replace the example `DB_PASSWORD` with a local password, then start both services:
 
 ```powershell
 docker compose up --build
 ```
 
-The PostgreSQL data volume persists data. Initial PostgreSQL setup automatically runs `database/schema.sql` and `database/seed.sql`.
+PostgreSQL initializes `database/schema.sql` and `database/seed.sql` on first startup. The API is available at `http://localhost:5000`; check `http://localhost:5000/health`. PostgreSQL data persists in a Docker volume.
 
-## SQL deliverables
+## Run tests
 
-`database/schema.sql` defines constraints and indexes, `database/seed.sql` provides realistic sample data, and `database/queries.sql` contains pending-transfer, monthly totals and no-transfer customer queries.
+Install dependencies. On first run, create the separate test database and load the schema mounted into the database container:
+
+```powershell
+npm ci
+docker compose exec db createdb -U postgres wiremit_transfers_test
+docker compose exec db psql -U postgres -d wiremit_transfers_test -f /docker-entrypoint-initdb.d/01-schema.sql
+npm test
+```
+
+Tests use the separate `wiremit_transfers_test` database. GitHub Actions provisions PostgreSQL, initializes that schema, and runs the backend tests on every push and pull request.
+
+## Next
+
+I would add authenticated customer-level authorization, managed schema migrations, and integration tests against a payment-provider sandbox before production use.
