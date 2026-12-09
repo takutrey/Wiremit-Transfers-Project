@@ -8,13 +8,36 @@ const {
 const validate = require("../middleware/validate.middleware");
 const {
   createTransferSchema,
+  idempotencyKeySchema,
   statusSchema,
 } = require("../validators/transfer.validator");
 const ApiError = require("../utils/api-error");
+const {
+  getCustomers,
+  getCustomerRecipients,
+} = require("../controllers/customer.controller");
 
 const router = express.Router();
 
-router.post("/transfers", validate(createTransferSchema), createTransfer);
+router.get("/customers", getCustomers);
+router.get("/customers/:id/recipients", getCustomerRecipients);
+
+const validateIdempotencyKey = (req, res, next) => {
+  const result = idempotencyKeySchema.safeParse(
+    req.headers["idempotency-key"],
+  );
+  if (!result.success) {
+    return next(new ApiError(400, result.error.issues[0].message));
+  }
+  next();
+};
+
+router.post(
+  "/transfers",
+  validateIdempotencyKey,
+  validate(createTransferSchema),
+  createTransfer,
+);
 router.get("/transfers/:id", getTransfer);
 router.patch("/transfers/:id/cancel", cancelTransfer);
 router.get(

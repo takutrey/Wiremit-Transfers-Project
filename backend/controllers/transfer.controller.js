@@ -1,4 +1,3 @@
-const { randomUUID } = require("crypto");
 const { UniqueConstraintError } = require("sequelize");
 const db = require("../models");
 const ApiError = require("../utils/api-error");
@@ -9,17 +8,18 @@ const Recipient = db.Recipient;
 
 const normalizeTransfer = (transfer) => {
   const value = transfer.toJSON ? transfer.toJSON() : transfer;
+  const publicValue = { ...value };
+  delete publicValue.idempotencyKey;
   return {
-    ...value,
-    amount: Number(value.amount),
-    fee: Number(value.fee),
-    total: Number(value.total),
+    ...publicValue,
+    amount: Number(publicValue.amount),
+    fee: Number(publicValue.fee),
+    total: Number(publicValue.total),
   };
 };
 
 const createTransfer = async (req, res, next) => {
-  const idempotencyKey =
-    req.get("Idempotency-Key")?.trim() || randomUUID();
+  const idempotencyKey = req.headers["idempotency-key"].trim();
   const transaction = await db.sequelize.transaction();
 
   try {
@@ -57,7 +57,7 @@ const createTransfer = async (req, res, next) => {
 
     if (existing) {
       if (
-        existing.recipientId !== recipientId ||
+        existing.recipientId.toLowerCase() !== recipientId.toLowerCase() ||
         Number(existing.amount) !== amount
       ) {
         await transaction.rollback();
@@ -114,7 +114,8 @@ const createTransfer = async (req, res, next) => {
 
         if (existing) {
           if (
-            existing.recipientId !== req.body.recipientId ||
+            existing.recipientId.toLowerCase() !==
+              req.body.recipientId.toLowerCase() ||
             Number(existing.amount) !== req.body.amount
           ) {
             return next(

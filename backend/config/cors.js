@@ -1,9 +1,17 @@
 const cors = require("cors");
 
-const allowedOrigins = (process.env.CORS_ORIGINS || "")
+const configuredOrigins = (process.env.CORS_ORIGINS || "")
   .split(",")
   .map((origin) => origin.trim())
   .filter(Boolean);
+const allowedOrigins =
+  process.env.NODE_ENV === "production"
+    ? configuredOrigins
+    : [
+        ...configuredOrigins,
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+      ];
 
 module.exports = cors({
   origin(origin, callback) {

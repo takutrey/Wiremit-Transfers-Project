@@ -1,75 +1,40 @@
-# React + TypeScript + Vite
+# Wiremit Transfers - Frontend
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+React + Vite + Tailwind client for the Wiremit transfers API.
 
-Currently, two official plugins are available:
-
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
-
-## React Compiler
-
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the ESLint configuration
-
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
-
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
-
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-
+## Run locally
+```bash
+npm install
+npm run dev
+npm run build
 ```
 
-You can also install [eslint-plugin-react-x](https://npmx.dev/package/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://npmx.dev/package/eslint-plugin-react-dom) for React-specific lint rules:
+Configure `VITE_API_BASE_URL` when the backend is not at `http://localhost:5000`.
+Set `VITE_SWAGGER_URL` to override the API documentation link. The backend permits
+the default Vite origins outside production; set `CORS_ORIGINS` to a comma-separated
+allowlist for other origins and in production.
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
+## Backend endpoints used
+| Purpose | Request |
+|---|---|
+| Health | `GET /api/health` |
+| Customers | `GET /customers` |
+| Customer recipients | `GET /customers/:id/recipients` |
+| Create transfer | `POST /transfers` (header `Idempotency-Key`, body `{customerId, recipientId, amount}`) |
+| Transfer detail | `GET /transfers/:id` |
+| Cancel | `PATCH /transfers/:id/cancel` (409 if not PENDING) |
+| Customer transfers | `GET /customers/:id/transfers[?status=]` |
 
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+Responses: `{ success: true, data }`. Errors: `{ success: false, message, statusCode, details? }`.
 
-```
+## Customer and recipient selection
+The customer selector displays customer names and submits their IDs. After selecting
+a customer, recipient options are loaded from that customer's saved recipients and
+display recipient names and account numbers while submitting recipient IDs. The
+customer workspace and transfer list are scoped to one selected customer because
+the API does not expose a global transfer listing.
+
+## Idempotency
+A UUID key is generated per submission and kept while the outcome is unknown (network error, timeout, 5xx), so
+retrying the same payload reuses it. It is cleared on confirmed success or on a definitive 4xx answer, and a changed
+payload or "New transfer" always gets a fresh key. Double-clicks are blocked by an in-flight guard.

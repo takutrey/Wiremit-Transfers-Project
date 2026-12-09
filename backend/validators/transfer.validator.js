@@ -11,8 +11,18 @@ const createTransferSchema = z.object({
     .finite("Amount must be finite")
     .min(10, "Amount must be at least USD 10")
     .max(1000, "Amount must not exceed USD 1,000"),
-});
+}).strict();
+
+const idempotencyKeySchema = z
+  .string()
+  .trim()
+  .min(1, "Idempotency-Key header is required")
+  .max(255, "Idempotency-Key header must not exceed 255 characters");
 
 const statusSchema = z.enum(["PENDING", "PAID", "FAILED", "CANCELLED"]);
 
-module.exports = { createTransferSchema, statusSchema };
+module.exports = {
+  createTransferSchema,
+  idempotencyKeySchema,
+  statusSchema,
+};

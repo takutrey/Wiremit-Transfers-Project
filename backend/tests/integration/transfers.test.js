@@ -54,25 +54,87 @@ function createRequest(overrides = {}) {
     });
 }
 
+test("lists customers with labels and IDs", async () => {
+  const response = await request(app).get("/customers");
+
+  expect(response.status).toBe(200);
+  expect(response.body.data).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ id: customerOne.id, name: customerOne.name }),
+      expect.objectContaining({ id: customerTwo.id, name: customerTwo.name }),
+    ]),
+  );
+  expect(response.body.data[0].email).toBeUndefined();
+});
+
+test("lists recipients for a customer with IDs and display data", async () => {
+  const response = await request(app).get(
+    `/customers/${customerOne.id}/recipients`,
+  );
+
+  expect(response.status).toBe(200);
+  expect(response.body.data).toEqual([
+    expect.objectContaining({
+      id: recipientOne.id,
+      customerId: customerOne.id,
+      name: recipientOne.name,
+      accountNumber: recipientOne.accountNumber,
+    }),
+  ]);
+});
+
+test("rejects recipient listing for an unknown customer", async () => {
+  const response = await request(app).get(
+    "/customers/00000000-0000-4000-8000-000000000000/recipients",
+  );
+
+  expect(response.status).toBe(404);
+});
+
 test("creates a transfer", async () => {
   const response = await createRequest({ key: "create-key" });
   expect(response.status).toBe(201);
   expect(response.body.data.status).toBe("PENDING");
   expect(response.body.data.amount).toBe(100);
   expect(response.body.data.fee).toBe(3);
+  expect(response.body.data.idempotencyKey).toBeUndefined();
+  const persisted = await db.Transfer.findByPk(response.body.data.id);
+  expect(persisted.idempotencyKey).toBe("create-key");
 });
 
-test("generates an idempotency key when none is provided", async () => {
+test("requires an idempotency key header and rejects it in the request body", async () => {
   const response = await request(app).post("/transfers").send({
     customerId: customerOne.id,
     recipientId: recipientOne.id,
     amount: 100,
   });
 
-  expect(response.status).toBe(201);
-  expect(response.body.data.idempotencyKey).toMatch(
-    /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i,
-  );
+  expect(response.status).toBe(400);
+
+  const bodyKeyResponse = await request(app)
+    .post("/transfers")
+    .set("Idempotency-Key", "body-key")
+    .send({
+      customerId: customerOne.id,
+      recipientId: recipientOne.id,
+      amount: 100,
+      idempotencyKey: "body-key",
+    });
+
+  expect(bodyKeyResponse.status).toBe(400);
+});
+
+test("validates the idempotency key header separately", async () => {
+  const response = await request(app)
+    .post("/transfers")
+    .set("Idempotency-Key", "   ")
+    .send({
+      customerId: customerOne.id,
+      recipientId: recipientOne.id,
+      amount: 100,
+    });
+
+  expect(response.status).toBe(400);
 });
 
 test("rejects amounts below USD 10", async () => {
@@ -109,6 +171,22 @@ test("returns existing transfer for same idempotency payload and conflicts for d
   expect(retry.body.data.id).toBe(first.body.data.id);
   const conflict = await createRequest({ key: "idem-key", amount: 76 });
   expect(conflict.status).toBe(409);
+});
+
+test("handles concurrent duplicate submissions as one transfer", async () => {
+  const [first, retry] = await Promise.all([
+    createRequest({ key: "concurrent-key", amount: 88 }),
+    createRequest({ key: "concurrent-key", amount: 88 }),
+  ]);
+
+  expect(first.status).toBe(201);
+  expect(retry.status).toBe(201);
+  expect(first.body.data.id).toBe(retry.body.data.id);
+  expect(
+    await db.Transfer.count({
+      where: { customerId: customerOne.id, idempotencyKey: "concurrent-key" },
+    }),
+  ).toBe(1);
 });
 
 test("gets missing transfer as 404", async () => {

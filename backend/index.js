@@ -18,12 +18,13 @@ app.use(express.json());
 
 // ── Health check ─────────────────────────────────────────────────
 
-app.get("/api/health", (req, res) => {
-  res.status(200).json({
-    success: true,
-    message: "Wiremit Transfers API is running",
-    environment: process.env.NODE_ENV,
-  });
+app.get("/health", async (req, res) => {
+  try {
+    await db.sequelize.authenticate();
+    return res.status(200).json({ status: "ok" });
+  } catch (error) {
+    return next(error);
+  }
 });
 
 app.use(transfers);
