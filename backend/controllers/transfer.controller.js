@@ -140,3 +140,48 @@ const createTransfer = async (req, res, next) => {
     return next(error);
   }
 };
+
+const getTransfer = async (req, res, next) => {
+  try {
+    const transfer = await Transfer.findByPk(req.params.id);
+    if (!transfer) return next(new ApiError(404, "Transfer not found"));
+
+    return res
+      .status(200)
+      .json({ success: true, data: normalizeTransfer(transfer) });
+  } catch (error) {
+    return next(error);
+  }
+};
+
+const cancelTransfer = async (req, res, next) => {
+  const transaction = await db.sequelize.transaction();
+
+  try {
+    const transfer = await Transfer.findByPk(req.params.id, { transaction });
+    if (!transfer) {
+      await transaction.rollback();
+      return next(new ApiError(404, "Transfer not found"));
+    }
+
+    const [updatedCount] = await Transfer.update(
+      { status: "CANCELLED" },
+      { where: { id: req.params.id, status: "PENDING" }, transaction },
+    );
+
+    if (!updatedCount) {
+      await transaction.rollback();
+      return next(new ApiError(409, "Transfer cannot be cancelled"));
+    }
+
+    await transaction.commit();
+    const cancelled = await Transfer.findByPk(req.params.id);
+
+    return res
+      .status(200)
+      .json({ success: true, data: normalizeTransfer(cancelled) });
+  } catch (error) {
+    if (!transaction.finished) await transaction.rollback();
+    return next(error);
+  }
+};

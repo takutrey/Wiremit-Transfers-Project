@@ -7,9 +7,10 @@ const db = require("./models");
 const swaggerUi = require("swagger-ui-express");
 const corsMiddleware = require("./config/cors");
 const swaggerSpec = require("./config/swagger");
+const notFound = require("./middleware/not-found.middleware");
+const errorHandler = require("./middleware/error.middleware");
 
 const app = express();
-const server = http.createServer(app);
 
 // ── Global middleware ────────────────────────────────────────────
 
@@ -27,6 +28,9 @@ app.get("/api/health", (req, res) => {
   });
 });
 
+app.use(notFound);
+app.use(errorHandler);
+
 // ── Start server ─────────────────────────────────────────────────
 
 const startServer = async () => {
@@ -37,7 +41,7 @@ const startServer = async () => {
 
     const port = process.env.APP_PORT;
 
-    server.listen(port, () => {
+    app.listen(port, () => {
       console.log(`Wiremit Transfers API running on port ${port}`);
       console.log(`Environment: ${process.env.NODE_ENV}`);
 
@@ -53,4 +57,4 @@ const startServer = async () => {
 
 startServer();
 
-module.exports = { app, server };
+module.exports = app;
