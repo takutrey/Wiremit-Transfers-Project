@@ -1,10 +1,142 @@
 const db = require("../models");
 const ApiError = require("../utils/api-error");
 const { calculateFee } = require("../utils/fee-calculator");
+const Transfer = db.Transfer;
+const Customer = db.Customer;
+const Recipient = db.Recipient;
+
+const normalizeTransfer = (transfer) => {
+  const value = transfer.toJSON ? transfer.toJSON() : transfer;
+  return {
+    ...value,
+    amount: Number(value.amount),
+    fee: Number(value.fee),
+    total: Number(value.total),
+  };
+};
 
 const createTransfer = async (req, res, next) => {
   const transaction = await db.sequelize.transaction();
 
   try {
-  } catch (error) {}
+    const key = req.get("Idempotency-Key");
+    if (!key || !key.trim()) {
+      await transaction.rollback();
+      return next(new ApiError(400, "Idempotency-Key header is required"));
+    }
+
+    const { customerId, recipientId, amount } = req.body;
+    const customer = await Customer.findByPk(customerId, {
+      transaction,
+      lock: transaction.LOCK.UPDATE,
+    });
+
+    if (!customer) {
+      await transaction.rollback();
+      return next(new ApiError(404, "Customer not found"));
+    }
+
+    const recipient = await Recipient.findOne({
+      where: { id: recipientId, customerId },
+      transaction,
+    });
+
+    if (!recipient) {
+      await transaction.rollback();
+      return next(
+        new ApiError(
+          404,
+          "Recipient not found or does not belong to the customer",
+        ),
+      );
+    }
+
+    const idempotencyKey = key.trim();
+    const existing = await Transfer.findOne({
+      where: { customerId, idempotencyKey },
+      transaction,
+      lock: transaction.LOCK.UPDATE,
+    });
+
+    if (existing) {
+      if (
+        existing.recipientId !== recipientId ||
+        Number(existing.amount) !== amount
+      ) {
+        await transaction.rollback();
+        return next(
+          new ApiError(
+            409,
+            "Idempotency key has already been used with different transfer details",
+          ),
+        );
+      }
+
+      await transaction.commit();
+      return res
+        .status(201)
+        .json({ success: true, data: normalizeTransfer(existing) });
+    }
+
+    let fee;
+    try {
+      fee = calculateFee(amount);
+    } catch (error) {
+      await transaction.rollback();
+      return next(new ApiError(400, error.message));
+    }
+
+    const transfer = await Transfer.create(
+      {
+        customerId,
+        recipientId,
+        amount: fee.amount,
+        fee: fee.fee,
+        total: fee.total,
+        status: "PENDING",
+        idempotencyKey,
+      },
+      { transaction },
+    );
+
+    await transaction.commit();
+    return res
+      .status(201)
+      .json({ success: true, data: normalizeTransfer(transfer) });
+  } catch (error) {
+    if (!transaction.finished) await transaction.rollback();
+
+    if (error instanceof UniqueConstraintError) {
+      try {
+        const existing = await Transfer.findOne({
+          where: {
+            customerId: req.body.customerId,
+            idempotencyKey: req.get("Idempotency-Key")?.trim(),
+          },
+        });
+
+        if (existing) {
+          if (
+            existing.recipientId !== req.body.recipientId ||
+            Number(existing.amount) !== req.body.amount
+          ) {
+            return next(
+              new ApiError(
+                409,
+                "Idempotency key has already been used with different transfer details",
+              ),
+            );
+          }
+
+          return res
+            .status(201)
+            .json({ success: true, data: normalizeTransfer(existing) });
+        }
+      } catch (lookupError) {
+        return next(lookupError);
+      }
+    }
+
+    return next(error);
+  }
 };
